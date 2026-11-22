@@ -133,7 +133,8 @@ main {
   border-radius: var(--radius-pill);
   /* cottagecore：不透明米白胶囊，去掉毛玻璃（纸面不该透） */
   background: var(--surface);
-  box-shadow: 0 4px 16px rgba(90, 72, 48, 0.06);
+  /* 顶部一道内高光 + 底部一道外影：纸面胶囊的厚度感 */
+  box-shadow: 0 4px 16px rgba(90, 72, 48, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   isolation: isolate;
 }
 
@@ -203,12 +204,17 @@ main {
   left: 0;
   top: 50%;
   width: var(--pill-w, 0px);
-  height: 30px;
+  height: var(--pill-h, 32px);
+  box-sizing: border-box;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  /* 描边 + 一道小投影：没有这两样，滑动块只是一块颜色，看不出厚度 */
+  background: var(--wash);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(55, 50, 42, 0.1);
   transform: translate3d(var(--pill-x, 0px), -50%, 0);
-  transition: transform 0.32s var(--ease-out), width 0.32s var(--ease-out),
-    opacity 0.18s var(--ease-out);
+  /* 慢一点、带一点回弹的曲线：滑块有重量，才不像贴纸在飘 */
+  transition: transform 0.55s cubic-bezier(0.65, 0, 0.15, 1),
+    width 0.55s cubic-bezier(0.65, 0, 0.15, 1), opacity 0.18s var(--ease-out);
   opacity: 0;
   pointer-events: none;
 }
@@ -227,12 +233,16 @@ main {
 .nav-links > a,
 .nav-more-btn {
   position: relative;
+  /* 等宽 + 居中：几项排在一起才像一排整齐的门牌，而不是长短不一的词 */
+  min-width: 66px;
   padding: 6px 10px;
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
   font-family: inherit;
   font-size: var(--text-sm);
+  letter-spacing: 0.08em;
+  text-align: center;
   color: var(--ink-2);
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);

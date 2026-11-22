@@ -133,6 +133,7 @@ const isActive = (href: string) => {
     }
     navPill.style.setProperty('--pill-x', `${Math.round(r.left - host.left)}px`);
     navPill.style.setProperty('--pill-w', `${Math.round(r.width)}px`);
+    navPill.style.setProperty('--pill-h', `${Math.round(r.height)}px`);
     navPill.dataset.show = 'true';
   };
 
