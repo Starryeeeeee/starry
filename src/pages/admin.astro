@@ -1,4 +1,4 @@
----
+﻿---
 // 站长管理面板：纯客户端，通过 GitHub API 直接读写仓库（等于把 GitHub 当后端）
 // 登录方式：GitHub 个人访问令牌（PAT），只存在站长自己浏览器的 localStorage 里
 import Base from '../layouts/Base.astro';
@@ -3326,6 +3326,21 @@ import globeIcon from '../icons/ui/globe.svg?raw';
         box.hidden = true;
         refreshSessionSelect();
         aiFields('input').focus();
+      }
+      if (act === 'ai-rename-chat') {
+        const s = curSession();
+        if (!s) {
+          msg('先新建或选择一个对话再重命名');
+          return;
+        }
+        const name = window.prompt('给这个对话起个名字（留空 = 恢复自动命名）：', s.title === '新对话' ? '' : s.title);
+        if (name === null) return;
+        s.title = name.trim() || '新对话';
+        saveSessions();
+        refreshSessionSelect();
+        msg(s.title === '新对话' ? '已恢复自动命名' : `已改名为「${s.title}」`);
+        aiFields('input').focus();
+        return;
       }
       if (act === 'ai-rename-chat') {
         const s = curSession();
