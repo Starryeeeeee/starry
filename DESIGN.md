@@ -38,6 +38,17 @@
 - **触屏（hover:none 且 ≤959px）触控目标 44px 起**：.admin-btn / .admin-tab / .kb-mode。
 - **日期与提示用 `--mac-label-2`**（6.06:1）；label-3 只给真正的装饰性弱文字。
 
+## 3D 层语言（2026-11-15 站主批准新增）
+
+首页启用 Three.js 渲染的 3D 背景（全页固定 canvas，内容叠加其上）。这条裁定是「不引依赖」惯例的**唯一例外**，且伴随硬约束：
+
+- **渲染**：three 以 vendored 单文件引入（`public/vendor/three.module.min.js`，无 npm、无构建依赖），仅首页动态 `import()`，且在入场动画结束后才启动。
+- **语言**：黏土质感（柔面 / 哑光 / 低饱和）、配色取站内色板（奶油底 + 草绿陆地 + 雏菊金环 + 陶土卫星）、慢速自转与呼吸、相机随滚动缓慢漂移。**禁止**：霓虹、高饱和、快闪、粒子方块、玻璃滥用。
+- **资产**：`blender/build-scene.py`（bpy 程序化建模）→ `public/models/planet.glb`，headless 可复跑（`<blender.exe> --background --python blender/build-scene.py`）；程序化星球作为 GLB 失败时的兜底。
+- **护栏**：prefers-reduced-motion 不启动；tab 隐藏暂停渲染；移动端 30fps 降档 + 更小星球 + 淡出；DPR ≤1.75；新增预算 ≤400KB（lazy，不计入关键路径）。
+- **点缀原则**：板块不各挂 3D——同一场景被滚动编排，板块经过时星球在留白间穿行换位。
+- **开屏水位**同步换雏菊金（绿→柔黄渐变曾与绿镂空标题撞色，且 hue-rotate 旋转在米灰纸面上显脏）。
+
 ## Token 速查（定义见 global.css :root）
 
 | 用途 | token | 备注 |

@@ -38,6 +38,7 @@ const lastUpdate = allPosts[0] ? fmtDate(allPosts[0].data.date) : fmtDate(new Da
 ---
 
 <Base title="星野漫游 · Starry Roam">
+  <canvas class="scene-canvas" aria-hidden="true"></canvas>
   <section class="hero container wide">
     <span class="hero-ghost" aria-hidden="true">Roam</span>
     <span class="hero-flowers" aria-hidden="true">
@@ -222,6 +223,22 @@ const lastUpdate = allPosts[0] ? fmtDate(allPosts[0].data.date) : fmtDate(new Da
 <style>
   /* ============ 首页 · 编辑部式封面 ============
      设计定稿见预览稿：左对齐大字 + 标语逐字点亮 + 7:5 非对称内容栅格 + 莫奈多色板块 */
+  /* ---- 3D 背景层：固定画布垫底，内容整体抬到 z1 ---- */
+  .scene-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .hero,
+  .tagline,
+  main.wide {
+    position: relative;
+    z-index: 1;
+  }
+
   /* 首屏英文标题：衬线（站主选定），中文标题仍走宋体 */
   .heading-1 {
     font-family: var(--font-hero);
@@ -535,4 +552,27 @@ const lastUpdate = allPosts[0] ? fmtDate(allPosts[0].data.date) : fmtDate(new Da
     });
     ScrollTrigger.refresh();
   }
+
+  // ============ 3D 背景（M1-M3）：入场动画结束后才启动 ============
+  // 门槛链：减少动态 → 不加载；无 WebGL → 不加载；加载失败 → 静默跳过（纸面照旧）
+  const startScene = async () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try {
+      const probe = document.createElement('canvas');
+      if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return;
+      // 注意：动态导入的参数别用 u()——Astro 编译客户端脚本时会丢掉这个绑定
+      //（今晚踩过的坑），改用构建期内联的 BASE_URL，自适应子路径
+      const sceneUrl = import.meta.env.BASE_URL + 'scenes/home-scene.js';
+      const { mountHomeScene } = await import(/* @vite-ignore */ sceneUrl);
+      window.__homeScene = mountHomeScene(document.querySelector('.scene-canvas')!, {
+        mobile: matchMedia('(max-width: 760px)').matches,
+      });
+      window.__sceneState = 'mounted';
+    } catch (e) {
+      window.__sceneState = 'error:' + String((e as Error)?.message ?? e);
+      console.warn('[scene] 3D 层启动失败（纸面不受影响）', e);
+    }
+  };
+  if (document.readyState === 'complete') void startScene();
+  else window.addEventListener('load', () => void startScene(), { once: true });
 </script>
