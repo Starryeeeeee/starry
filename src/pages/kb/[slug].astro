@@ -24,17 +24,30 @@ export async function getStaticPaths() {
       .map((note) => ({
         slug: note.id,
         title: note.data.title,
+        subject: note.data.subject,
         date: note.data.date.valueOf(),
         props: { kind: 'note' as const, note },
       })),
     ...filePages.map((p) => ({
       slug: p.params.slug,
       title: p.props.file!.title,
+      subject: p.props.file!.subject,
       // KbFileRecord.date 是 'YYYY-MM-DD' 字符串，不是 Date；直接 valueOf() 会拿到字符串
       date: new Date(p.props.file!.date).valueOf(),
       props: p.props,
     })),
   ].sort((a, b) => b.date - a.date);
+  // 相关条目池：与列表同口径（public 状态 + public 访问级别），按同科目聚合（2026-11-28 采纳 Copilot 建议）
+  const pool = stream.filter((item) => {
+    const p = item.props as {
+      kind: 'note' | 'file';
+      note?: import('astro:content').CollectionEntry<'kb'>;
+      file?: KbFileRecord;
+    };
+    const status = p.kind === 'note' ? p.note!.data.status : p.file!.status;
+    const access = p.kind === 'note' ? (p.note!.data.access ?? 'public') : (p.file!.access ?? 'public');
+    return status === 'public' && access === 'public';
+  });
   return stream.map((item, i) => ({
     params: { slug: item.slug },
     props: {
@@ -44,16 +57,22 @@ export async function getStaticPaths() {
         i < stream.length - 1
           ? { slug: stream[i + 1].slug, title: stream[i + 1].title }
           : null,
+      related: pool
+        .filter((p) => p.slug !== item.slug && p.subject === item.subject)
+        .sort((a, b) => b.date - a.date)
+        .slice(0, 3)
+        .map(({ slug, title }) => ({ slug, title })),
     },
   }));
 }
 
-const { kind, note, file, newer, older } = Astro.props as {
+const { kind, note, file, newer, older, related } = Astro.props as {
   kind: 'note' | 'file';
   note?: import('astro:content').CollectionEntry<'kb'>;
   file?: KbFileRecord;
   newer: { slug: string; title: string } | null;
   older: { slug: string; title: string } | null;
+  related: Array<{ slug: string; title: string }>;
 };
 
 const entry = kind === 'note' && note
@@ -139,11 +158,42 @@ const sizeLabel = file ? `${Math.max(1, Math.round(file.size / 1024))} KB` : '';
         ) : <span class="pager-link ghost-side" aria-hidden="true"></span>}
       </nav>
     )}
+    {related.length > 0 && (
+      <div class="kb-related">
+        <p class="kb-related-head">同科目相关条目</p>
+        {related.map((r) => (
+          <a class="kb-related-item" href={u(`/kb/${r.slug}/`)}>{r.title}</a>
+        ))}
+      </div>
+    )}
     <Comments />
   </article>
 </Base>
 
 <style>
+  .kb-related {
+    margin-top: 26px;
+    padding: 14px 18px;
+    background: var(--wash);
+    border-radius: var(--radius);
+  }
+  .kb-related-head {
+    margin: 0 0 8px;
+    font-size: var(--text-xs);
+    color: var(--ink-3);
+    letter-spacing: 0.04em;
+  }
+  .kb-related-item {
+    display: block;
+    padding: 4px 0;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: color 0.2s var(--ease-out);
+  }
+  .kb-related-item:hover {
+    color: var(--accent-ink);
+  }
   .kb-pager {
     display: flex;
     gap: 10px;
