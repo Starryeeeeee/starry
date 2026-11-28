@@ -61,6 +61,10 @@ import globeIcon from '../icons/ui/globe.svg?raw';
 
       <!-- 动态（废话条 / 箴言 / 看法，同一入口不同标签） -->
       <div class="admin-panel" data-panel="moment">
+        <div class="edit-banner" data-edit-banner="moment" hidden>
+          正在编辑 <b data-edit-name></b><span class="edit-note">保存后保留原发布时间</span>
+          <button class="admin-btn ghost" type="button" data-act="cancel-edit-moment">取消编辑</button>
+        </div>
         <div class="field-grid">
           <label class="field">
             <span>发布到</span>
@@ -1517,6 +1521,8 @@ import globeIcon from '../icons/ui/globe.svg?raw';
 
   // ---------- 编辑模式状态 ----------
   // metaId = 内容已有的稳定 ID（没有则保存时生成）；status = 原状态
+  // 动态编辑只记条目 ID：内容在 moments.md 里按 ID 定位后整块替换，时间与 ID 不变
+  let editingMoment: { id: string } | null = null;
   let editingPost: {
     name: string;
     sha: string;
@@ -1563,7 +1569,7 @@ import globeIcon from '../icons/ui/globe.svg?raw';
     return { meta, body: m[2] };
   }
 
-  function setBanner(kind: 'post' | 'kb' | 'log', name: string | null) {
+  function setBanner(kind: 'post' | 'kb' | 'log' | 'moment', name: string | null) {
     const banner = $(`[data-edit-banner="${kind}"]`) as HTMLElement;
     banner.hidden = !name;
     if (name) (banner.querySelector('[data-edit-name]') as HTMLElement).textContent = name;
@@ -1745,6 +1751,12 @@ import globeIcon from '../icons/ui/globe.svg?raw';
       const li = document.createElement('li');
       li.innerHTML = `<span class="name"></span><span class="meta">${it.at.slice(0, 10)}</span>`;
       (li.querySelector('.name') as HTMLElement).textContent = it.text;
+      const edit = document.createElement('button');
+      edit.className = 'admin-btn ghost';
+      edit.type = 'button';
+      edit.textContent = '编辑';
+      edit.onclick = () => startEditMoment(it);
+      li.appendChild(edit);
       const del = document.createElement('button');
       del.className = 'admin-btn ghost';
       del.type = 'button';
@@ -1768,6 +1780,23 @@ import globeIcon from '../icons/ui/globe.svg?raw';
 
   // 「发布到」切换时列表与标题立即跟上——不能停在上一类的旧视图
   $('[data-moment-label]')?.addEventListener('change', () => refreshMoments());
+
+  function startEditMoment(it: FileMoment) {
+    editingMoment = { id: it.id };
+    ($('[data-moment-label]') as HTMLSelectElement).value = it.kind;
+    ($('[data-panel="moment"] textarea') as HTMLTextAreaElement).value = it.text;
+    ($('[data-act="publish-moment"]') as HTMLElement).textContent = '保存修改';
+    setBanner('moment', `${it.at.slice(0, 10)} ${MOMENT_TYPES[it.kind] ?? '动态'}`);
+    activateTab('moment');
+    ($('[data-panel="moment"] textarea') as HTMLTextAreaElement).focus();
+  }
+
+  function exitMomentEdit(clearForm: boolean) {
+    editingMoment = null;
+    ($('[data-act="publish-moment"]') as HTMLElement).textContent = '发布';
+    setBanner('moment', null);
+    if (clearForm) ($('[data-panel="moment"] textarea') as HTMLTextAreaElement).value = '';
+  }
 
   // ---------- 文章（contents API） ----------
   async function refreshPosts() {
@@ -2398,29 +2427,52 @@ import globeIcon from '../icons/ui/globe.svg?raw';
         if (!text) return msg('写点什么再发');
         const label = ($('[data-moment-label]') as HTMLSelectElement).value;
         const typeName = label === 'quote' ? '箴言' : label === 'view' ? '看法' : '废话条';
+        const isEdit = !!editingMoment;
         t.setAttribute('disabled', '');
-        const at = new Date();
-        const entry: FileMoment = {
-          id: newMomentId(at),
-          at: toFileStamp(at),
-          kind: label as MomentKind,
-          text,
-        };
+        let entryId: string | null = null;
         try {
           const { sha, entries } = await readMomentsFile();
-          await writeMomentsFile([entry, ...entries], sha, `发动态：${text.slice(0, 20)}`);
+          let next: FileMoment[];
+          let message: string;
+          if (isEdit) {
+            // 编辑保留原发布时间与 ID，只更新类型与正文（ Copilot 原则：不破坏原语义与时间）
+            next = entries.map((e) =>
+              e.id === editingMoment!.id ? { ...e, kind: label as MomentKind, text } : e,
+            );
+            message = `改动态：${text.slice(0, 20)}`;
+          } else {
+            const at = new Date();
+            const entry: FileMoment = {
+              id: newMomentId(at),
+              at: toFileStamp(at),
+              kind: label as MomentKind,
+              text,
+            };
+            entryId = entry.id;
+            next = [entry, ...entries];
+            message = `发动态：${text.slice(0, 20)}`;
+          }
+          await writeMomentsFile(next, sha, message);
           ta.value = '';
-          msg(`已发布到「${typeName}」，站点构建中（1-2 分钟上站）`);
+          exitMomentEdit(true);
+          msg(
+            isEdit
+              ? '已保存修改，站点构建中（1-2 分钟上站）'
+              : `已发布到「${typeName}」，站点构建中（1-2 分钟上站）`,
+          );
           await refreshMoments();
         } catch (err) {
           // 网络/响应丢失时，提交可能已经成功（GitHub 收到了、只是响应没回来）：
           // 回读文件确认 ID 真的不存在，才如实报失败——不把成功冤枉成失败
           let landed = false;
-          try {
-            landed = (await readMomentsFile()).entries.some((x) => x.id === entry.id);
-          } catch {}
+          if (!isEdit && entryId) {
+            try {
+              landed = (await readMomentsFile()).entries.some((x) => x.id === entryId);
+            } catch {}
+          }
           if (landed) {
             ta.value = '';
+            exitMomentEdit(true);
             msg(`已发布到「${typeName}」（响应丢了但内容已入库），站点构建中`);
             await refreshMoments();
           } else {
@@ -2428,7 +2480,7 @@ import globeIcon from '../icons/ui/globe.svg?raw';
           }
         } finally {
           t.removeAttribute('disabled');
-          ta.focus(); // 连发场景：发布完焦点回到输入框
+          ta.focus();
         }
       }
       if (act === 'publish-post') {
@@ -2650,6 +2702,10 @@ import globeIcon from '../icons/ui/globe.svg?raw';
       }
       if (act === 'cancel-edit-kb') {
         exitKbEdit(true);
+        msg('已退出编辑');
+      }
+      if (act === 'cancel-edit-moment') {
+        exitMomentEdit(true);
         msg('已退出编辑');
       }
       if (act === 'gallery-upload') {
